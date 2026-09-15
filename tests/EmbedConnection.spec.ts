@@ -773,7 +773,7 @@ describe('EmbedConnection', () => {
       })
       chattySendSpy.mockReset()
       connection.run()
-      expect(chattySendSpy).toHaveBeenCalledWith('look:run', undefined)
+      expect(chattySendSpy).toHaveBeenCalledWith('explore:run', undefined)
       mockHostBuilder.fireEventForHandler('page:changed', {
         page: {
           url: '/embed/looks/42?embed_domain=http://localhost&sdk=3',
@@ -829,7 +829,7 @@ describe('EmbedConnection', () => {
       })
       chattySendSpy.mockReset()
       connection.updateFilters({ state: 'CA' })
-      expect(chattySendSpy).toHaveBeenCalledWith('look:filters:update', {
+      expect(chattySendSpy).toHaveBeenCalledWith('explore:filters:update', {
         filters: {
           state: 'CA',
         },
