@@ -89,6 +89,11 @@ const updateContentControls = (type = 'preload') => {
       document.getElementById('stop-embed')?.classList.add('hide')
       document.getElementById('edit-embed')?.classList.add('hide')
     }
+    if (type === 'merge') {
+      document.getElementById('filter-controls')?.classList.add('hide')
+    } else {
+      document.getElementById('filter-controls')?.classList.remove('hide')
+    }
   }
 }
 
@@ -103,7 +108,7 @@ const pageChanged = (event: PageChangedEvent) => {
   } catch (error) {
     pathname = '/embed/preload'
   }
-  updateContentControls(pathname.split('/')[2])
+  updateContentControls(pathname.split('/')[2]?.replace('-next', ''))
 }
 
 /**
@@ -322,7 +327,15 @@ const updateCurrentUrl = (pathname: string, push = true) => {
  */
 const preload = async () => {
   if (embedConnection) {
-    await embedConnection.preload()
+    const config = getConfiguration()
+    const params: UrlParams = {}
+    if (config.customTheme) {
+      params['_theme'] = config.customTheme
+    }
+    if (config.theme) {
+      params['theme'] = config.theme
+    }
+    await embedConnection.preload({ params })
     updateStatus('')
     if (location.pathname !== '/' && location.pathname !== '') {
       updateCurrentUrl('/')
@@ -386,13 +399,44 @@ const loadExplore = async () => {
         params['theme'] = config.theme
       }
       try {
-        await embedConnection.loadExplore({ id: config.exploreId, params })
+        await embedConnection.loadExplore({
+          id: config.exploreId,
+          params,
+        })
         if (!location.pathname.startsWith('/explore')) {
           updateCurrentUrl('/explore')
         }
       } catch (error) {
         updateStatus(
           'Connection loadExplore functionality requires Looker version >= 25.2.0'
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Load merge query tab function
+ */
+const loadMergeQuery = async () => {
+  if (embedConnection) {
+    const config = getConfiguration()
+    if (config.mergeQueryId) {
+      const params: UrlParams = {}
+      if (config.theme) {
+        params['theme'] = config.theme
+      }
+      try {
+        await embedConnection.loadMergeQuery({
+          id: config.mergeQueryId,
+          params,
+        })
+        if (!location.pathname.startsWith('/merge')) {
+          updateCurrentUrl('/merge')
+        }
+      } catch (error) {
+        updateStatus(
+          'Connection loadMergeQuery functionality requires Looker version >= 25.2.0'
         )
       }
     }
@@ -533,6 +577,11 @@ const initializeTabs = () => {
   } else {
     hideTab('explore-tab')
   }
+  if (config.mergeQueryId) {
+    addTabListener('merge-query-tab', loadMergeQuery, '/merge')
+  } else {
+    hideTab('merge-query-tab')
+  }
   if (config.lookId) {
     addTabListener('look-tab', loadLook, '/look')
   } else {
@@ -576,6 +625,9 @@ const initializeContentControls = () => {
           break
         case 'looks':
           embedConnection.asLookConnection().run()
+          break
+        case 'merge':
+          embedConnection.asMergeQueryConnection().run()
           break
       }
     })
@@ -671,6 +723,9 @@ const initializeHistoryListener = () => {
         } else if (location.pathname.startsWith('/explore')) {
           updateActiveTab('explore-tab')
           loadExplore()
+        } else if (location.pathname.startsWith('/merge')) {
+          updateActiveTab('merge-query-tab')
+          loadMergeQuery()
         } else if (location.pathname.startsWith('/look')) {
           updateActiveTab('look-tab')
           loadLook()
@@ -712,6 +767,9 @@ const buildInitialUrl = (runtimeConfig: RuntimeConfig) => {
     return `/embed/dashboards/${runtimeConfig.dashboardId2}${qs}`
   } else if (pathname.startsWith('/explore') && runtimeConfig.exploreId) {
     return `/embed/explore/${runtimeConfig.exploreId.replace('::', '/')}${qs}`
+  } else if (pathname.startsWith('/merge') && runtimeConfig.mergeQueryId) {
+    const mergeQs = qs ? `&${qs.slice(1)}` : ''
+    return `/embed/merge?mid=${runtimeConfig.mergeQueryId}${mergeQs}`
   } else if (pathname.startsWith('/look') && runtimeConfig.lookId) {
     return `/embed/looks/${runtimeConfig.lookId}${qs}`
   } else if (pathname.startsWith('/extension') && runtimeConfig.extensionId) {
@@ -720,14 +778,14 @@ const buildInitialUrl = (runtimeConfig: RuntimeConfig) => {
     pathname.startsWith('/query') &&
     runtimeConfig.queryVisualizationId
   ) {
-    return `/embed/query-visualization/${runtimeConfig.queryVisualizationId}`
+    return `/embed/query-visualization/${runtimeConfig.queryVisualizationId}${qs}`
   } else if (pathname.startsWith('/report') && runtimeConfig.reportId) {
     return `/embed/reporting/${runtimeConfig.reportId}${qs}`
   } else if (pathname.startsWith('/conversations')) {
     return `/embed/conversations${qs}`
   } else {
     updateCurrentUrl('', false)
-    return '/embed/preload'
+    return `/embed/preload${qs}`
   }
 }
 
@@ -797,6 +855,14 @@ const createEmbed = (runtimeConfig: RuntimeConfig, sdk: ILookerEmbedSDK) => {
     .on('explore:ready', () => updateStatus('Loaded'))
     .on('explore:run:start', () => updateStatus('Running'))
     .on('explore:run:complete', () => updateStatus('Done'))
+    // Listen to messages to display merge query progress. These are only
+    // emitted when the Looker instance has Merge Next enabled.
+    .on('merge:ready', () => updateStatus('Loaded'))
+    .on('merge:run:start', () => updateStatus('Running'))
+    .on('merge:run:complete', () => updateStatus('Done'))
+    // Merge queries report failure with their own event rather than a status
+    // on the completion event, unlike dashboards.
+    .on('merge:run:fail', (event) => updateStatus(`Error: ${event.error}`))
     // Listen to messages to display look progress
     .on('look:ready', () => updateStatus('Loaded'))
     .on('look:run:start', () => updateStatus('Running'))
@@ -815,7 +881,10 @@ const createEmbed = (runtimeConfig: RuntimeConfig, sdk: ILookerEmbedSDK) => {
     // Finalize the build
     .build()
     // Connect to Looker
-    .connect({ signal, waitUntilLoaded: true })
+    .connect({
+      signal,
+      waitUntilLoaded: true,
+    })
     // Finish up setup
     .then((connection) => {
       if (timeoutId) {

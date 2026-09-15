@@ -63,9 +63,15 @@ const updateStatus = (status: string) => {
  * Initialize controls.
  */
 const initializeControls = () => {
-  const runButton = document.querySelector('#close-merge')
+  const runButton = document.querySelector('#run-merge')
   if (runButton) {
     runButton.addEventListener('click', () => {
+      embedConnection.asMergeQueryConnection().run()
+    })
+  }
+  const closeButton = document.querySelector('#close-merge')
+  if (closeButton) {
+    closeButton.addEventListener('click', () => {
       window.close()
     })
   }
@@ -121,6 +127,10 @@ const createEmbed = (sdk: ILookerEmbedSDK) => {
     .appendTo('#embed-container')
     // // Open merge query in its own window
     .on('dashboard:tile:merge', openMergeQuery)
+    .on('merge:ready', () => updateStatus('Loaded'))
+    .on('merge:run:start', () => updateStatus('Running'))
+    .on('merge:run:complete', () => updateStatus('Done'))
+    .on('merge:run:fail', (event) => updateStatus(`Error: ${event.error}`))
     .on('session:expired', () => updateStatus('Session Expired'))
     .withClassName('looker-embed')
     .build()

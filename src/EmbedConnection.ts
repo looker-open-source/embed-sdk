@@ -32,6 +32,7 @@ import type {
   ILookerEmbedExplore,
   ILookerEmbedExtension,
   ILookerEmbedLook,
+  ILookerEmbedMergeQuery,
   ILookerEmbedQueryVisualization,
   ILookerEmbedReport,
   ILookerEmbedConversationalAnalytics,
@@ -44,16 +45,17 @@ import type {
   LookerEmbedFilterParams,
   IConnectOptions,
   UrlParams,
+  PreloadParams,
 } from './types'
 import { ExploreConnection } from './ExploreConnection'
 import { ExtensionConnection } from './ExtensionConnection'
 import { LookConnection } from './LookConnection'
+import { MergeQueryConnection } from './MergeQueryConnection'
 import { QueryVisualizationConnection } from './QueryVisualizationConnection'
 import { ReportConnection } from './ReportConnection'
 import { ConversationalAnalyticsConnection } from './ConversationalAnalyticsConnection'
 import type { EmbedClientEx } from './EmbedClientEx'
 import { stringify } from './utils'
-import e = require('express')
 
 export class EmbedConnection implements ILookerConnection {
   _pageType: PageType = 'unknown'
@@ -306,8 +308,33 @@ export class EmbedConnection implements ILookerConnection {
     })
   }
 
-  async preload(pushHistory?: boolean, options?: IConnectOptions) {
-    return this.loadUrl({ options, pushHistory, url: '/embed/preload' })
+  async preload(
+    pushHistoryOrParams?: boolean | PreloadParams,
+    optionsArg?: IConnectOptions,
+    paramsArg?: UrlParams
+  ) {
+    let pushHistory: boolean | undefined
+    let options: IConnectOptions | undefined
+    let params: UrlParams | undefined
+    if (
+      typeof pushHistoryOrParams === 'object' &&
+      pushHistoryOrParams !== null
+    ) {
+      pushHistory = pushHistoryOrParams.pushHistory
+      options = pushHistoryOrParams.options
+      params = pushHistoryOrParams.params
+    } else {
+      pushHistory = pushHistoryOrParams
+      options = optionsArg
+      params = paramsArg
+    }
+    const urlParams = stringify(params || {})
+    const sep = urlParams ? '?' : ''
+    return this.loadUrl({
+      options,
+      pushHistory,
+      url: `/embed/preload${sep}${urlParams}`,
+    })
   }
 
   asDashboardConnection(): ILookerEmbedDashboard {
@@ -324,6 +351,10 @@ export class EmbedConnection implements ILookerConnection {
 
   asLookConnection(): ILookerEmbedLook {
     return new LookConnection(this)
+  }
+
+  asMergeQueryConnection(): ILookerEmbedMergeQuery {
+    return new MergeQueryConnection(this)
   }
 
   asQueryVisualizationConnection(): ILookerEmbedQueryVisualization {
@@ -365,7 +396,10 @@ export class EmbedConnection implements ILookerConnection {
         this.asLookConnection().run()
         break
       case 'explore':
-        this.asLookConnection().run()
+        this.asExploreConnection().run()
+        break
+      case 'merge':
+        this.asMergeQueryConnection().run()
         break
     }
   }
@@ -407,7 +441,7 @@ export class EmbedConnection implements ILookerConnection {
         this.asLookConnection().updateFilters(params)
         break
       case 'explore':
-        this.asLookConnection().updateFilters(params)
+        this.asExploreConnection().updateFilters(params)
         break
     }
   }

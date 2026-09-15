@@ -24,7 +24,11 @@
 
  */
 
-import type { LookerEmbedFilterParams, ILookerEmbedExplore } from './types'
+import type {
+  LookerEmbedFilterParams,
+  ILookerEmbedExplore,
+  UpdateFiltersOptions,
+} from './types'
 import type { EmbedConnection } from './EmbedConnection'
 
 /**
@@ -40,18 +44,30 @@ export class ExploreConnection implements ILookerEmbedExplore {
    */
 
   run() {
-    // This is correct!
-    this._connection.send('look:run')
+    // Both legacy Explore and Explore Next listen for `explore:run`. Looker
+    // retains `look:run` only as a backwards compatible alias.
+    this._connection.send('explore:run')
   }
 
   /**
    * Convenience method for updating the filters of the embedded Explore.
    *
    * @param filters A set of filter parameters to update
+   * @param options Additional filter update options, including filter deletion
    */
 
-  updateFilters(params: LookerEmbedFilterParams) {
-    // This is correct!
-    this._connection.send('look:filters:update', { filters: params })
+  updateFilters(
+    params: LookerEmbedFilterParams,
+    options?: UpdateFiltersOptions
+  ) {
+    // `explore:filters:update` is used in preference to the `look:*` alias
+    // because the alias discards `deleteFilters`.
+    this._connection.send('explore:filters:update', {
+      filters: params,
+      ...(options?.deleteFilters === undefined
+        ? {}
+        : { deleteFilters: options.deleteFilters }),
+      ...(options?.execute === undefined ? {} : { execute: options.execute }),
+    })
   }
 }

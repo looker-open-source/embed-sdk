@@ -93,14 +93,9 @@ export interface IConnectOptions {
 }
 
 /**
- * Parameters used when loading by ID.
+ * Parameters used when loading the preload page.
  */
-
-export interface LoadParams {
-  /**
-   * id to load
-   */
-  id: string
+export interface PreloadParams {
   /**
    * when true pushes navigation request into browser history
    */
@@ -110,9 +105,19 @@ export interface LoadParams {
    */
   options?: IConnectOptions
   /**
-   * Parameters to append to URL. Examples are filters, theme, _theme.
+   * Parameters to append to URL. Examples are theme, _theme.
    */
   params?: UrlParams
+}
+
+/**
+ * Parameters used when loading by ID.
+ */
+export interface LoadParams extends PreloadParams {
+  /**
+   * id to load
+   */
+  id: string
 }
 
 /**
@@ -402,6 +407,8 @@ export interface ILookerConnection {
     options?: IConnectOptions
   ): Promise<void>
 
+  preload(preloadParams: PreloadParams): Promise<void>
+
   /**
    * Render the preload page. This does not recreate the IFRAME.
    *
@@ -409,7 +416,11 @@ export interface ILookerConnection {
    * Looker version.
    */
 
-  preload(pushHistory?: boolean, options?: IConnectOptions): Promise<void>
+  preload(
+    pushHistory?: boolean,
+    options?: IConnectOptions,
+    params?: UrlParams
+  ): Promise<void>
 
   /**
    * Get the connection as a dashboard
@@ -434,6 +445,16 @@ export interface ILookerConnection {
    */
 
   asLookConnection(): ILookerEmbedLook
+
+  /**
+   * Get the connection as a merge query.
+   *
+   * Merge query messages are only acted upon when the Looker instance
+   * supports embedded Merge Query Next. On any other page the messages are
+   * ignored.
+   */
+
+  asMergeQueryConnection(): ILookerEmbedMergeQuery
 
   /**
    * Get the connection as conversational analytics
@@ -543,6 +564,27 @@ export interface ILookerEmbedDashboard {
 }
 
 /**
+ * Additional options for updating embedded Explore filters.
+ */
+
+export interface UpdateFiltersOptions {
+  /**
+   * Field names whose filters should be removed.
+   *
+   * Filter deletion is only supported by the `explore:filters:update`
+   * message, so it has no effect on embedded Looks.
+   */
+
+  deleteFilters?: string[]
+
+  /**
+   * Run the query after applying the filter changes.
+   */
+
+  execute?: boolean
+}
+
+/**
  * Client that communicates with an embedded Looker explore. Messages are documented
  * [here](https://docs.looker.com/r/sdk/events)
  */
@@ -558,9 +600,13 @@ export interface ILookerEmbedExplore {
    * Convenience method for updating the filters of the embedded Explore.
    *
    * @param filters A set of filter parameters to update
+   * @param options Additional filter update options, including filter deletion
    */
 
-  updateFilters(params: LookerEmbedFilterParams): void
+  updateFilters(
+    params: LookerEmbedFilterParams,
+    options?: UpdateFiltersOptions
+  ): void
 }
 
 /**
@@ -592,6 +638,24 @@ export interface ILookerEmbedLook {
   updateFilters(params: LookerEmbedFilterParams): void
 }
 
+/**
+ * Client that communicates with an embedded Looker merge query.
+ *
+ * Merge query messages are only acted upon when the Looker instance supports
+ * embedded Merge Query Next; when it does not, these messages are ignored and
+ * the corresponding `merge:*` events are never emitted.
+ *
+ * Messages are documented [here](https://docs.looker.com/r/sdk/events)
+ */
+
+export interface ILookerEmbedMergeQuery {
+  /**
+   * Convenience method for sending a run message to the embedded merge query.
+   */
+
+  run(): void
+}
+
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface ILookerEmbedQueryVisualization {}
 
@@ -599,7 +663,7 @@ export interface ILookerEmbedQueryVisualization {}
 export interface ILookerEmbedReport {}
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface ILookerEmbedConversationalAnalytics { }
+export interface ILookerEmbedConversationalAnalytics {}
 
 /**
  * Embed client
@@ -1533,6 +1597,39 @@ export interface ExploreEvent extends LookerEmbedEvent {
 }
 
 /**
+ * Merge query event details
+ */
+
+export interface MergeQueryEventDetail extends EventDetail {
+  /** Merge query id */
+  id: string | number
+  /** Merge query client id (slug) */
+  client_id: string
+}
+
+/**
+ * Merge query page event.
+ *
+ * Emitted when the Looker instance supports embedded Merge Query Next.
+ */
+
+export interface MergeQueryEvent extends LookerEmbedEvent {
+  mergeQuery: MergeQueryEventDetail
+}
+
+/**
+ * Merge query run failure event.
+ *
+ * Note that merge queries report failure with a dedicated event rather than a
+ * status on the completion event, which is how dashboards report it.
+ */
+
+export interface MergeQueryRunFailEvent extends MergeQueryEvent {
+  /** First error message reported by query execution */
+  error: string
+}
+
+/**
  * Page changed event details
  */
 
@@ -1729,6 +1826,35 @@ export interface LookerEmbedEventMap {
   ) => void
   'look:ready': (this: ILookerConnection, event: LookEvent) => void
   'look:state:changed': (this: ILookerConnection, event: LookEvent) => void
+
+  /**
+   * Merge query ready event. Fired once the merge query and its source
+   * queries have loaded.
+   * Requires the Looker instance to support Merge Query Next
+   */
+  'merge:ready': (this: ILookerConnection, event: MergeQueryEvent) => void
+  /**
+   * Merge query run start event.
+   * Requires the Looker instance to support Merge Query Next
+   */
+  'merge:run:start': (this: ILookerConnection, event: MergeQueryEvent) => void
+  /**
+   * Merge query run complete event. Only fired when the query succeeded;
+   * failures are reported by `merge:run:fail`.
+   * Requires the Looker instance to support Merge Query Next
+   */
+  'merge:run:complete': (
+    this: ILookerConnection,
+    event: MergeQueryEvent
+  ) => void
+  /**
+   * Merge query run failure event.
+   * Requires the Looker instance to support Merge Query Next
+   */
+  'merge:run:fail': (
+    this: ILookerConnection,
+    event: MergeQueryRunFailEvent
+  ) => void
 
   'page:changed': (this: ILookerConnection, event: PageChangedEvent) => void
   'page:properties:changed': (
