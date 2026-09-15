@@ -121,6 +121,8 @@ if (connection.getPageType() === 'dashboards') {
   connection.asLookConnection().run()
 } else (connection.getPageType() === 'explore') {
   connection.asExploreConnection().run()
+} else (connection.getPageType() === 'merge') {
+  connection.asMergeQueryConnection().run()
 }
 ```
 
@@ -822,3 +824,77 @@ getEmbedSDK()
   .build()
   .connect()
 ```
+
+## Explore and merge query events
+
+Looker is migrating Explore and Merge Query to new React implementations, referred to as Explore Next and Merge Next. Embedding applications interact with them through the Embed SDK in the same way as the rest of Looker.
+
+### Explore
+
+`ExploreConnection` sends the `explore:run` and `explore:filters:update` messages. Earlier versions of the Embed SDK sent the `look:run` and `look:filters:update` aliases, which remain supported by Looker but silently ignore filter deletion.
+
+```javascript
+const explore = connection.asExploreConnection()
+
+// Run the current query
+explore.run()
+
+// Update filters
+explore.updateFilters({ 'State / Region': 'California' })
+
+// Delete filters, and run the query once the change has been applied
+explore.updateFilters({}, { deleteFilters: ['State / Region'], execute: true })
+```
+
+`updateFilters` accepts an optional second argument:
+
+| Option          | Description                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| `deleteFilters` | Field names whose filters should be removed. Not supported for Looks.                     |
+| `execute`       | Run the query after applying the filter changes. Omit it to leave the decision to Looker. |
+
+The following Explore events are emitted:
+
+| Event                   | Description                                                          |
+| ----------------------- | -------------------------------------------------------------------- |
+| `explore:ready`         | The Explore and its initial query have loaded.                       |
+| `explore:run:start`     | Query execution has started.                                         |
+| `explore:run:complete`  | Query execution has finished.                                        |
+| `explore:state:changed` | The Explore URL changed, for example because the query was modified. |
+
+> Note that `explore:run:complete` is also emitted when a running query is cancelled, and the payload does not distinguish that case from a successful or failed run. This differs from `dashboard:run:complete`, which carries a `status`.
+
+### Merge queries
+
+Merge query events require the Looker instance to have Merge Next enabled. When it is not enabled, the embedded merge query page is the legacy implementation, which emits none of these events and ignores `merge:run`. There is no way to detect this from the Embed SDK, because availability depends on Looker instance configuration rather than on the Looker version. Handlers that are registered simply never fire.
+
+```javascript
+const mergeQuery = connection.asMergeQueryConnection()
+
+// Run the merge query
+mergeQuery.run()
+```
+
+| Event                | Description                                                      |
+| -------------------- | ---------------------------------------------------------------- |
+| `merge:ready`        | The merge query and its source queries have loaded.              |
+| `merge:run:start`    | Query execution has started.                                     |
+| `merge:run:complete` | Query execution finished successfully.                           |
+| `merge:run:fail`     | Query execution failed. The payload includes an `error` message. |
+
+Each event payload includes a `mergeQuery` object containing the merge query `id` and `client_id`.
+
+```javascript
+getEmbedSDK()
+  .createMergeQueryWithId(mergeQueryId)
+  .on('merge:ready', ({ mergeQuery }) => {
+    console.log(`merge query ${mergeQuery.client_id} is ready`)
+  })
+  .on('merge:run:complete', () => updateStatus('Done'))
+  .on('merge:run:fail', ({ error }) => updateStatus(`Error: ${error}`))
+  .appendTo('#embed')
+  .build()
+  .connect()
+```
+
+> Unlike dashboards, which report failure as `dashboard:run:complete` with a `status`, merge queries report failure with a dedicated `merge:run:fail` event. A handler registered only for `merge:run:complete` will not observe failures.

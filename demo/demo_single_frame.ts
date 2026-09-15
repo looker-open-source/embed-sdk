@@ -77,8 +77,7 @@ const updateContentControls = (type = 'preload') => {
     type === 'extensions' ||
     type === 'query-visualization' ||
     type === 'reporting' ||
-    type === 'conversations' ||
-    type === 'merge'
+    type === 'conversations'
   ) {
     document.getElementById('content-controls')?.classList.add('hide')
   } else {
@@ -89,6 +88,11 @@ const updateContentControls = (type = 'preload') => {
     } else {
       document.getElementById('stop-embed')?.classList.add('hide')
       document.getElementById('edit-embed')?.classList.add('hide')
+    }
+    if (type === 'merge') {
+      document.getElementById('filter-controls')?.classList.add('hide')
+    } else {
+      document.getElementById('filter-controls')?.classList.remove('hide')
     }
   }
 }
@@ -104,7 +108,7 @@ const pageChanged = (event: PageChangedEvent) => {
   } catch (error) {
     pathname = '/embed/preload'
   }
-  updateContentControls(pathname.split('/')[2])
+  updateContentControls(pathname.split('/')[2]?.replace('-next', ''))
 }
 
 /**
@@ -622,6 +626,9 @@ const initializeContentControls = () => {
         case 'looks':
           embedConnection.asLookConnection().run()
           break
+        case 'merge':
+          embedConnection.asMergeQueryConnection().run()
+          break
       }
     })
   }
@@ -848,6 +855,14 @@ const createEmbed = (runtimeConfig: RuntimeConfig, sdk: ILookerEmbedSDK) => {
     .on('explore:ready', () => updateStatus('Loaded'))
     .on('explore:run:start', () => updateStatus('Running'))
     .on('explore:run:complete', () => updateStatus('Done'))
+    // Listen to messages to display merge query progress. These are only
+    // emitted when the Looker instance has Merge Next enabled.
+    .on('merge:ready', () => updateStatus('Loaded'))
+    .on('merge:run:start', () => updateStatus('Running'))
+    .on('merge:run:complete', () => updateStatus('Done'))
+    // Merge queries report failure with their own event rather than a status
+    // on the completion event, unlike dashboards.
+    .on('merge:run:fail', (event) => updateStatus(`Error: ${event.error}`))
     // Listen to messages to display look progress
     .on('look:ready', () => updateStatus('Loaded'))
     .on('look:run:start', () => updateStatus('Running'))
