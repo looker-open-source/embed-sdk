@@ -32,6 +32,7 @@ import type {
   ILookerEmbedExplore,
   ILookerEmbedExtension,
   ILookerEmbedLook,
+  ILookerEmbedMergeQuery,
   ILookerEmbedQueryVisualization,
   ILookerEmbedReport,
   ILookerEmbedConversationalAnalytics,
@@ -49,12 +50,12 @@ import type {
 import { ExploreConnection } from './ExploreConnection'
 import { ExtensionConnection } from './ExtensionConnection'
 import { LookConnection } from './LookConnection'
+import { MergeQueryConnection } from './MergeQueryConnection'
 import { QueryVisualizationConnection } from './QueryVisualizationConnection'
 import { ReportConnection } from './ReportConnection'
 import { ConversationalAnalyticsConnection } from './ConversationalAnalyticsConnection'
 import type { EmbedClientEx } from './EmbedClientEx'
 import { stringify } from './utils'
-import e = require('express')
 
 export class EmbedConnection implements ILookerConnection {
   _pageType: PageType = 'unknown'
@@ -352,6 +353,10 @@ export class EmbedConnection implements ILookerConnection {
     return new LookConnection(this)
   }
 
+  asMergeQueryConnection(): ILookerEmbedMergeQuery {
+    return new MergeQueryConnection(this)
+  }
+
   asQueryVisualizationConnection(): ILookerEmbedQueryVisualization {
     return new QueryVisualizationConnection(this)
   }
@@ -391,7 +396,10 @@ export class EmbedConnection implements ILookerConnection {
         this.asLookConnection().run()
         break
       case 'explore':
-        this.asLookConnection().run()
+        this.asExploreConnection().run()
+        break
+      case 'merge':
+        this.asMergeQueryConnection().run()
         break
     }
   }
@@ -433,7 +441,7 @@ export class EmbedConnection implements ILookerConnection {
         this.asLookConnection().updateFilters(params)
         break
       case 'explore':
-        this.asLookConnection().updateFilters(params)
+        this.asExploreConnection().updateFilters(params)
         break
     }
   }
